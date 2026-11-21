@@ -872,7 +872,7 @@
   min-height: 18px;
   border-radius: 50%;
   position: relative;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(0, 0, 0, 0.10);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -891,8 +891,8 @@
   --arc-start: 155deg;
   --arc-sweep: 50deg;
   background: conic-gradient(from var(--arc-start), var(--compact-latency-color) 0deg var(--arc-sweep), transparent var(--arc-sweep));
-  -webkit-mask: radial-gradient(circle, transparent 7.1px, #000 7.3px, #000 9.3px, transparent 9.5px);
-  mask: radial-gradient(circle, transparent 7.1px, #000 7.3px, #000 9.3px, transparent 9.5px);
+  -webkit-mask: radial-gradient(circle, transparent 6.6px, #000 6.8px, #000 8.8px, transparent 9px);
+  mask: radial-gradient(circle, transparent 6.6px, #000 6.8px, #000 8.8px, transparent 9px);
 }
 
 .compact-node-btn.active-selected .compact-flag-ring::after {

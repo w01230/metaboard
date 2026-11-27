@@ -2218,6 +2218,12 @@ label.setting-name {
   animation: spin 0.8s linear infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .delay-test-spinner {
+    animation: none;
+  }
+}
+
 @keyframes spin {
   100% {
     transform: rotate(360deg);

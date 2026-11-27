@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { isActionCancelledError, useController } from '../../context/ControllerContext';
 import { getLatencyInfo } from '../../utils/format';
-import { Search, Zap, X, Shield, ArrowUpDown, ChevronsUpDown, ChevronsDownUp, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import { Search, Zap, LoaderCircle, X, Shield, ArrowUpDown, ChevronsUpDown, ChevronsDownUp, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { useToast } from '../common/Toast';
 import { ProxyItem } from '../../types/api';
 import { sortProxyGroups, sortProxyNodesByDelay, filterProxyGroups, sanitizeDisplayName, getActiveProxyDelay, getActiveProxyLeaf, resolveActiveProxyLeafNames } from '../../utils/proxy';
@@ -273,7 +273,11 @@ export const ProxiesView: React.FC = () => {
                         data-tooltip={isTestingGroup ? '正在测速该组全部节点...' : `测速「${group.name}」全部节点`}
                         aria-label={isTestingGroup ? '正在测速该组全部节点' : `测速「${group.name}」全部节点`}
                       >
-                        <Zap size={14} className={isTestingGroup ? 'spin-animation' : ''} />
+                        {isTestingGroup ? (
+                          <LoaderCircle size={14} className="spin-animation delay-test-spinner" aria-hidden="true" />
+                        ) : (
+                          <Zap size={14} />
+                        )}
                       </button>
 
                       {isCompact && (
@@ -432,7 +436,11 @@ export const ProxiesView: React.FC = () => {
                             data-tooltip={isTesting ? '正在测速...' : testTarget ? `测速 ${testTarget}` : '当前路由无法测速'}
                             aria-label={isTesting ? '正在测速' : testTarget ? `测速 ${testTarget}` : '当前路由无法测速'}
                           >
-                            <Zap size={10} className={isTesting ? 'spin-animation' : ''} />
+                            {isTesting ? (
+                              <LoaderCircle size={10} className="spin-animation delay-test-spinner" aria-hidden="true" />
+                            ) : (
+                              <Zap size={10} />
+                            )}
                           </button>
                         </div>
                       );

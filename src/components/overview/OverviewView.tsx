@@ -11,6 +11,7 @@ import {
   ArrowUpRight,
   X,
   Zap,
+  LoaderCircle,
   ArrowLeftRight,
   ShieldCheck,
   Radio,
@@ -464,10 +465,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           className="btn-circle-action size-md"
                           onClick={(e) => { if (testTarget) void handleTestDelay(e, testTarget); }}
                           disabled={!currentNode || !testTarget || isTesting}
-                          data-tooltip={testTarget ? `测速 ${testTarget}` : '当前路由无法测速'}
-                          aria-label={testTarget ? `测速 ${testTarget}` : '当前路由无法测速'}
+                          data-tooltip={isTesting ? '正在测速...' : testTarget ? `测速 ${testTarget}` : '当前路由无法测速'}
+                          aria-label={isTesting ? '正在测速' : testTarget ? `测速 ${testTarget}` : '当前路由无法测速'}
                         >
-                          <Zap size={14} className={isTesting ? 'spin-animation' : ''} />
+                          {isTesting ? (
+                            <LoaderCircle size={14} className="spin-animation delay-test-spinner" aria-hidden="true" />
+                          ) : (
+                            <Zap size={14} />
+                          )}
                         </button>
 
                         {/* Switch node circular button */}

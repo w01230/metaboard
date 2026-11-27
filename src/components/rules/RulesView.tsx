@@ -1,16 +1,23 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useController } from '../../context/ControllerContext';
 import { Search, ShieldCheck, X } from 'lucide-react';
+import type { RuleItem } from '../../types/api';
+import type { ConnectionStatus } from '../../types/connection';
+import { filterRules, getRuleTypes } from '../../utils/listDerivations';
 
 export const RulesView: React.FC = () => {
   const { rules, status } = useController();
+  return <RulesContent rules={rules} status={status} />;
+};
+
+const RulesContent = React.memo(function RulesContent({ rules, status }: { rules: RuleItem[]; status: ConnectionStatus }) {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
 
   const isConnected = status === 'connected';
 
   // Extract distinct rule types
-  const ruleTypes = Array.from(new Set(rules.map((r) => r.type)));
+  const ruleTypes = useMemo(() => getRuleTypes(rules), [rules]);
   const visibleRuleTypes = ruleTypes.slice(0, 6);
   const hasVisibleMatch = visibleRuleTypes.some((type) => type.toUpperCase() === 'MATCH');
 
@@ -22,19 +29,7 @@ export const RulesView: React.FC = () => {
   );
 
   // Filter rules
-  const filtered = rules.filter((rule) => {
-    if (typeFilter !== 'ALL' && rule.type !== typeFilter) {
-      return false;
-    }
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      const matchPayload = (rule.payload || '').toLowerCase().includes(q);
-      const matchProxy = (rule.proxy || '').toLowerCase().includes(q);
-      const matchType = (rule.type || '').toLowerCase().includes(q);
-      return matchPayload || matchProxy || matchType;
-    }
-    return true;
-  });
+  const filtered = useMemo(() => filterRules(rules, typeFilter, search), [rules, typeFilter, search]);
 
   return (
     <div className="rules-view-container">
@@ -131,4 +126,4 @@ export const RulesView: React.FC = () => {
       </div>
     </div>
   );
-};
+});

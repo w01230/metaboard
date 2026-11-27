@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { isActionCancelledError, useController } from '../../context/ControllerContext';
 import { formatBytes, formatDuration } from '../../utils/format';
 import { 
@@ -12,6 +12,7 @@ import { useToast } from '../common/Toast';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Modal } from '../common/Modal';
 import { ConnectionItem } from '../../types/api';
+import { deriveConnections } from '../../utils/listDerivations';
 
 export const ConnectionsView: React.FC = () => {
   const {
@@ -31,46 +32,10 @@ export const ConnectionsView: React.FC = () => {
 
   const isConnected = status === 'connected';
 
-  // Filtering
-  const filtered = connections.filter((conn) => {
-    // Network filter
-    if (networkFilter !== 'all' && conn.metadata.network.toLowerCase() !== networkFilter) {
-      return false;
-    }
-    // Search filter
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      const host = (conn.metadata.host || '').toLowerCase();
-      const dstIp = (conn.metadata.destinationIP || '').toLowerCase();
-      const proc = (conn.metadata.process || '').toLowerCase();
-      const rule = (conn.rule || '').toLowerCase();
-      const rulePayload = (conn.rulePayload || '').toLowerCase();
-      const chain = (conn.chains || []).join(' ').toLowerCase();
-
-      return (
-        host.includes(q) ||
-        dstIp.includes(q) ||
-        proc.includes(q) ||
-        rule.includes(q) ||
-        rulePayload.includes(q) ||
-        chain.includes(q)
-      );
-    }
-    return true;
-  });
-
-  // Sorting
-  const sorted = [...filtered].sort((a, b) => {
-    if (sortBy === 'download') return b.download - a.download;
-    if (sortBy === 'upload') return b.upload - a.upload;
-    if (sortBy === 'time') return new Date(b.start).getTime() - new Date(a.start).getTime();
-    if (sortBy === 'host') {
-      const hostA = a.metadata.host || a.metadata.destinationIP || '';
-      const hostB = b.metadata.host || b.metadata.destinationIP || '';
-      return hostA.localeCompare(hostB);
-    }
-    return 0;
-  });
+  const sorted = useMemo(
+    () => deriveConnections(connections, networkFilter, search, sortBy),
+    [connections, networkFilter, search, sortBy]
+  );
 
   const handleCloseOne = async (e: React.MouseEvent, id: string, host: string) => {
     e.stopPropagation();

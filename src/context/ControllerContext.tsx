@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createLogBatch } from '../utils/logBatch';
 import { 
   MihomoVersion, 
   MihomoConfig, 
@@ -661,6 +662,13 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [logs, setLogs] = useState<LogTick[]>([]);
   const [isLogPaused, setIsLogPaused] = useState<boolean>(false);
   const [unreadLogCount, setUnreadLogCount] = useState<number>(0);
+  const logBatchRef = useRef<ReturnType<typeof createLogBatch<LogTick>> | null>(null);
+  if (!logBatchRef.current) {
+    logBatchRef.current = createLogBatch<LogTick>(MAX_LOG_COUNT, (batch) => {
+      setLogs((prev) => [...prev, ...batch].slice(-MAX_LOG_COUNT));
+    }, (delta) => setUnreadLogCount((count) => count + delta));
+  }
+  const logBatch = logBatchRef.current;
 
   // Derive effective logLevel directly from config (single source of truth)
   const logLevel: LogLevel = useMemo(() => {
@@ -742,6 +750,7 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
 
   const cleanupWebSockets = useCallback(() => {
+    logBatch.discard();
     wsHealthRef.current = { traffic: false, connections: false };
     if (trafficWsRef.current) {
       trafficWsRef.current.close();
@@ -759,7 +768,7 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       logsWsRef.current.close();
       logsWsRef.current = null;
     }
-  }, []);
+  }, [logBatch]);
 
   const stopDemoSimulation = useCallback(() => {
     if (demoIntervalRef.current) {
@@ -774,6 +783,7 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [cleanupWebSockets, stopDemoSimulation]);
 
   const resetMetricsAndData = useCallback(() => {
+    logBatch.discard();
     setCurrentTraffic(null);
     setTrafficHistory([]);
     setCurrentMemory(null);
@@ -789,7 +799,7 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setVersion(null);
     versionRef.current = null;
     setConfig(null);
-  }, []);
+  }, [logBatch]);
 
   const isCurrentActionValid = useCallback(
     (actionGen: number, client: MihomoApiClient | null, isDemo: boolean): boolean => {
@@ -881,6 +891,7 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // Exit demo mode only upon confirmed success
       if (outcome.shouldExitDemo) {
+        logBatch.discard();
         setDemoModeState(false);
         demoModeRef.current = false;
         setCurrentTraffic(null);
@@ -1032,7 +1043,7 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         persistenceError: false
       };
     }
-  }, [baseUrl, secret, status, statusError, cleanupWebSockets, stopDemoSimulation, resetMetricsAndData]);
+  }, [baseUrl, secret, status, statusError, cleanupWebSockets, stopDemoSimulation, resetMetricsAndData, logBatch]);
 
   const connectController = useCallback(
     async (targetUrl?: string, targetSecret?: string): Promise<boolean> => {
@@ -1050,6 +1061,16 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [connectControllerInternal]
   );
 
+  // Registered before the stream effect so its cleanup can distinguish unmount.
+  // Re-armed on every setup, including StrictMode's setup/cleanup replay.
+  const logMountedRef = useRef(false);
+  const logSourceRef = useRef({ baseUrl, secret });
+  logSourceRef.current = { baseUrl, secret };
+  useEffect(() => {
+    logMountedRef.current = true;
+    return () => { logMountedRef.current = false; };
+  }, []);
+
   // Separate effect for live log WS stream so logLevel changes properly reconnect WS
   useEffect(() => {
     if (demoMode || status !== 'connected') {
@@ -1066,29 +1087,33 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     const logGen = connectGenRef.current;
+    let active = true;
     logsWsRef.current = subscribeLogs(baseUrl, secret, logLevel, (logItem) => {
-      if (logGen !== connectGenRef.current || demoModeRef.current) return;
-      const item: LogTick = {
+      if (!active || logGen !== connectGenRef.current || demoModeRef.current) return;
+      logBatch.push(isLogPausedRef.current, () => ({
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         type: logItem.type,
         payload: logItem.payload,
         time: new Date().toLocaleTimeString()
-      };
-
-      if (isLogPausedRef.current) {
-        setUnreadLogCount((c) => c + 1);
-      } else {
-        setLogs((prev) => [...prev.slice(-(MAX_LOG_COUNT - 1)), item]);
-      }
+      }));
     });
 
     return () => {
+      active = false;
+      // Preserve received messages on same-source status or level changes, but
+      // never publish during unmount or across a controller/mode transition.
+      if (logMountedRef.current && logGen === connectGenRef.current && !demoModeRef.current &&
+          logSourceRef.current.baseUrl === baseUrl && logSourceRef.current.secret === secret) {
+        logBatch.flush();
+      } else {
+        logBatch.discard();
+      }
       if (logsWsRef.current) {
         logsWsRef.current.close();
         logsWsRef.current = null;
       }
     };
-  }, [baseUrl, secret, logLevel, status, demoMode]);
+  }, [baseUrl, secret, logLevel, status, demoMode, logBatch]);
 
   // Handle demoMode toggle: clean transitions both ON and OFF with optional explicit credentials
   const setDemoMode = useCallback(async (demo: boolean, credentials?: { url?: string; secret?: string }): Promise<boolean> => {
@@ -1169,28 +1194,26 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (logLevelRef.current === 'silent') {
           return;
         }
-        const demoLogTypes: LogLevel[] = ['info', 'info', 'warning'];
-        const sampleLog: LogTick = {
+        logBatch.push(isLogPausedRef.current, () => {
+          const demoLogTypes: LogLevel[] = ['info', 'info', 'warning'];
+          return {
           id: `demo-${Date.now()}`,
           type: demoLogTypes[Math.floor(Math.random() * demoLogTypes.length)],
           payload: `[TCP] 192.168.1.102:${54200 + step} --> cdn.cloudflare.net:443 match DomainSuffix(cloudflare.net) using 节点选择[🇭🇰 香港 01 [IEPL 专线]]`,
           time: new Date().toLocaleTimeString()
-        };
-        if (!isLogPausedRef.current) {
-          setLogs((prev) => [...prev.slice(-(MAX_LOG_COUNT - 1)), sampleLog]);
-        } else {
-          setUnreadLogCount((c) => c + 1);
-        }
+          };
+        });
       }
     }, 1000);
 
     return () => {
+      logBatch.discard();
       if (demoIntervalRef.current) {
         clearInterval(demoIntervalRef.current);
         demoIntervalRef.current = null;
       }
     };
-  }, [demoMode]); // Note: isLogPaused is intentionally excluded, uses isLogPausedRef
+  }, [demoMode, logBatch]); // Note: isLogPaused is intentionally excluded, uses isLogPausedRef
 
   // Initial connect attempt on mount if not in demo mode AND controller is explicitly configured
   useEffect(() => {
@@ -1556,6 +1579,7 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const clearLogs = () => {
+    logBatch.discard();
     setLogs([]);
     setUnreadLogCount(0);
   };
@@ -1634,9 +1658,13 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         unreadLogCount,
         isLogPaused,
         setIsLogPaused: (paused) => {
+          if (paused && !isLogPausedRef.current) logBatch.flush();
           setIsLogPaused(paused);
           isLogPausedRef.current = paused;
-          if (!paused) setUnreadLogCount(0);
+          if (!paused) {
+            logBatch.clearUnread();
+            setUnreadLogCount(0);
+          }
         },
         logLevel,
         setLogLevel,

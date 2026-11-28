@@ -1,4 +1,4 @@
-# Mihomo Dashboard
+# metaboard
 
 Clash Meta（mihomo）的 Web 控制台。在浏览器里查看实时流量和分流链路、切换代理节点、测试延迟，也可以按目标地址、进程或规则排查连接。
 

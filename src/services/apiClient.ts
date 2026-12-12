@@ -4,7 +4,8 @@ import {
   ProxiesResponse, 
   RulesResponse, 
   ConnectionsResponse, 
-  DelayResponse 
+  DelayResponse,
+  GroupDelayResponse
 } from '../types/api';
 import { buildHttpUrl } from '../utils/url';
 
@@ -170,6 +171,17 @@ export class MihomoApiClient {
       timeout
     });
     return data.delay;
+  }
+
+  public async testGroupDelay(
+    groupName: string,
+    testUrl = 'http://cp.cloudflare.com/generate_204',
+    expectedStatus?: string,
+    timeout = 5000
+  ): Promise<GroupDelayResponse> {
+    return this.request<GroupDelayResponse>(`/group/${encodeURIComponent(groupName)}/delay`, {
+      method: 'GET'
+    }, { url: testUrl.trim() || 'http://cp.cloudflare.com/generate_204', expected: expectedStatus, timeout });
   }
 
   // --- Rules ---

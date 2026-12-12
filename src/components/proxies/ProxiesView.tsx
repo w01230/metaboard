@@ -4,7 +4,7 @@ import { getLatencyInfo } from '../../utils/format';
 import { Search, Zap, LoaderCircle, X, Shield, ArrowUpDown, ChevronsUpDown, ChevronsDownUp, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { useToast } from '../common/Toast';
 import { ProxyItem } from '../../types/api';
-import { sortProxyGroups, sortProxyNodesByDelay, filterProxyGroups, sanitizeDisplayName, getActiveProxyDelay, getActiveProxyLeaf, resolveActiveProxyLeafNames } from '../../utils/proxy';
+import { sortProxyGroups, sortProxyNodesByDelay, filterProxyGroups, sanitizeDisplayName, getActiveProxyDelay, getActiveProxyLeaf } from '../../utils/proxy';
 import { CircularFlag } from '../common/CircularFlag';
 import { ProxyGroupIcon } from '../common/ProxyGroupIcon';
 import {
@@ -21,7 +21,8 @@ export const ProxiesView: React.FC = () => {
     switchProxy,
     unfixProxy,
     testProxyDelay,
-    testProxyDelayBatch,
+    testGroupDelay,
+    demoMode,
     status
   } = useController();
 
@@ -124,17 +125,15 @@ export const ProxiesView: React.FC = () => {
 
   const handleGroupTestAll = async (group: ProxyItem) => {
     if (!group.all || group.all.length === 0) return;
-    const leafNames = resolveActiveProxyLeafNames(group.all, proxies);
-    if (leafNames.length === 0) return;
     setIsGroupTesting((prev) => ({ ...prev, [group.name]: true }));
     showToast(`正在批量测速 [${group.name}] 中的节点...`, 'info');
 
     try {
-      await testProxyDelayBatch(leafNames);
+      await testGroupDelay(group);
       showToast(`[${group.name}] 批量测速已完成`, 'success');
     } catch (err: unknown) {
       if (!isActionCancelledError(err)) {
-        showToast(`[${group.name}] 批量测速失败`, 'error');
+        showToast(`[${group.name}] 测速失败: ${(err as Error)?.message || '请求失败'}`, 'error');
       }
     } finally {
       setIsGroupTesting((prev) => ({ ...prev, [group.name]: false }));
@@ -220,6 +219,7 @@ export const ProxiesView: React.FC = () => {
             const isSelectableGroup = group.type === 'Selector' || group.type === 'URLTest';
             const isFixed = group.type === 'URLTest' && !!group.fixed;
             const isTestingGroup = !!isGroupTesting[group.name];
+            const groupTestLabel = isTestingGroup ? '正在测速该组...' : `测速「${group.name}」${!demoMode && (group.type === 'URLTest' || group.type === 'Fallback') && group.fixed ? '（将取消固定节点）' : ''}`;
             const isUnfixing = !!isUnfixingGroup[group.name];
             const sortedNodes = sortNodes(group.all || []);
             const isGroupExpanded = !isCompact || !!expandedGroupOverrides[group.name];
@@ -270,8 +270,8 @@ export const ProxiesView: React.FC = () => {
                           handleGroupTestAll(group);
                         }}
                         disabled={isTestingGroup}
-                        data-tooltip={isTestingGroup ? '正在测速该组全部节点...' : `测速「${group.name}」全部节点`}
-                        aria-label={isTestingGroup ? '正在测速该组全部节点' : `测速「${group.name}」全部节点`}
+                        data-tooltip={groupTestLabel}
+                        aria-label={groupTestLabel}
                       >
                         {isTestingGroup ? (
                           <LoaderCircle size={14} className="spin-animation delay-test-spinner" aria-hidden="true" />

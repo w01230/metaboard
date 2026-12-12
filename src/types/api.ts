@@ -32,10 +32,14 @@ export interface ProxyItem {
   xudp?: boolean;
   now?: string;
   fixed?: string;
+  testUrl?: string;
+  expectedStatus?: string;
   all?: string[];
   history?: ProxyHistory[];
   alive?: boolean;
 }
+
+export type GroupDelayResponse = Record<string, number>;
 
 export interface ProxiesResponse {
   proxies: Record<string, ProxyItem>;

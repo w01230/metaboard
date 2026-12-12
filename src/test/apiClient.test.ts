@@ -150,6 +150,30 @@ describe('MihomoApiClient', () => {
     expect(requestedUrl).toContain('timeout=3000');
   });
 
+  it('calls the encoded group delay endpoint with its test parameters and returns the result', async () => {
+    const result = { 'node A': 42, 'node B': 120 };
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true, status: 200, json: () => Promise.resolve(result)
+    });
+    await expect(client.testGroupDelay('🇭🇰 Group / A', 'https://example.com/test?a=1', '200-204')).resolves.toEqual(result);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    const [rawUrl, options] = vi.mocked(globalThis.fetch).mock.calls[0];
+    const url = new URL(String(rawUrl));
+    expect(url.pathname).toBe(`/group/${encodeURIComponent('🇭🇰 Group / A')}/delay`);
+    expect(url.searchParams.get('url')).toBe('https://example.com/test?a=1');
+    expect(url.searchParams.get('expected')).toBe('200-204');
+    expect(url.searchParams.get('timeout')).toBe('5000');
+    expect(options?.method).toBe('GET');
+  });
+
+  it('uses the single-node default URL for an empty group test URL', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
+    await client.testGroupDelay('selector', '');
+    const url = new URL(String(vi.mocked(globalThis.fetch).mock.calls[0][0]));
+    expect(url.searchParams.get('url')).toBe('http://cp.cloudflare.com/generate_204');
+    expect(url.searchParams.has('expected')).toBe(false);
+  });
+
   it('throws ApiError with unauthorized message on 401 response', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: false,

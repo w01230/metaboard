@@ -8,9 +8,42 @@ import {
   appendProxyHistory,
   startProxyPolling,
   createCoalescedProxyPollRunner,
+  executeGroupDelay,
+  isActionCancelledError,
   MAX_PROXY_HISTORY_LENGTH
 } from '../context/ControllerContext';
 import { MihomoVersion, ProxyItem } from '../types/api';
+
+describe('group delay synchronization', () => {
+  it('runs the native request before syncing the snapshot', async () => {
+    const calls: string[] = [];
+    await executeGroupDelay(() => true, async () => { calls.push('test'); }, async () => { calls.push('snapshot'); });
+    expect(calls).toEqual(['test', 'snapshot']);
+  });
+
+  it('syncs after native failure and preserves that error even if sync fails', async () => {
+    const nativeError = new Error('native failure');
+    const sync = vi.fn().mockRejectedValue(new Error('sync failure'));
+    await expect(executeGroupDelay(() => true, async () => { throw nativeError; }, sync)).rejects.toBe(nativeError);
+    expect(sync).toHaveBeenCalledOnce();
+  });
+
+  it('surfaces sync failure after native success', async () => {
+    const error = new Error('sync failure');
+    await expect(executeGroupDelay(() => true, async () => {}, async () => { throw error; })).rejects.toBe(error);
+  });
+
+  it('does not sync after the controller changes and cancels an in-flight sync', async () => {
+    let valid = true;
+    const sync = vi.fn();
+    const first = executeGroupDelay(() => valid, async () => { valid = false; }, sync);
+    await expect(first.catch(isActionCancelledError)).resolves.toBe(true);
+    expect(sync).not.toHaveBeenCalled();
+    valid = true;
+    const second = executeGroupDelay(() => valid, async () => {}, async () => { valid = false; });
+    await expect(second.catch(isActionCancelledError)).resolves.toBe(true);
+  });
+});
 
 const MOCK_VERSION: MihomoVersion = {
   version: '1.18.0',

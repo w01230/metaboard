@@ -7,11 +7,12 @@ import { ProxiesView } from '../components/proxies/ProxiesView';
 const state = vi.hoisted(() => ({
   proxies: {} as Record<string, ProxyItem>,
   compact: true,
+  demoMode: false,
   overrides: {} as Record<string, boolean>,
 }));
 
 vi.mock('../context/ControllerContext', () => ({
-  useController: () => ({ proxies: state.proxies, status: 'connected', hideGlobal: false }),
+  useController: () => ({ proxies: state.proxies, status: 'connected', hideGlobal: false, demoMode: state.demoMode }),
 }));
 vi.mock('../components/common/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../utils/proxyPersistence', () => ({
@@ -48,6 +49,7 @@ describe('ProxiesView compact rendering', () => {
   const nodes = ['HK-01', 'US-01', 'JP-01', 'SG-01', 'GB-01'];
   beforeEach(() => {
     state.compact = true;
+    state.demoMode = false;
     state.overrides = {};
   });
 
@@ -86,6 +88,22 @@ describe('ProxiesView compact rendering', () => {
     expect(fallback).not.toContain('active-selected');
     expect(html).toContain('已固定: HK-01 (当前回退: US-01)');
     expect(html).toContain('当前选定「US-01」延迟: 180 ms');
+  });
+
+  it.each(['URLTest', 'Fallback'])('warns that testing a fixed %s clears the fixed node', (type) => {
+    const html = renderGroup({ name: 'Auto', type, fixed: 'HK-01', now: 'HK-01', all: nodes });
+    const button = (html.match(/<button\b[^>]*group-test-btn[^>]*>/g) ?? [])[0];
+    expect(button).toContain('data-tooltip="测速「Auto」（将取消固定节点）"');
+    expect(button).toContain('aria-label="测速「Auto」（将取消固定节点）"');
+  });
+
+  it.each(['URLTest', 'Fallback'])('does not warn about clearing a fixed %s in demo mode', (type) => {
+    state.demoMode = true;
+    const html = renderGroup({ name: 'Auto', type, fixed: 'HK-01', now: 'HK-01', all: nodes });
+    const button = (html.match(/<button\b[^>]*group-test-btn[^>]*>/g) ?? [])[0];
+    expect(button).toContain('data-tooltip="测速「Auto」"');
+    expect(button).toContain('aria-label="测速「Auto」"');
+    expect(button).not.toContain('将取消固定节点');
   });
 
   it('renders automatic groups as disabled readonly nodes without aria-pressed', () => {

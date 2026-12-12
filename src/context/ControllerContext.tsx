@@ -38,7 +38,7 @@ import {
 import { normalizeBaseUrl } from '../utils/url';
 import { calculateJointWsStatus } from '../utils/status';
 import { resolveTransitionOutcome, TransitionState } from '../utils/lifecycle';
-import { getStoredHideGlobal, setStoredHideGlobal } from '../utils/proxy';
+import { getStoredHideGlobal, setStoredHideGlobal, resolveActiveProxyLeafNames } from '../utils/proxy';
 import { 
   DEMO_VERSION, 
   DEMO_CONFIG, 
@@ -93,7 +93,7 @@ interface ControllerContextType {
   switchProxy: (groupName: string, selectedNode: string) => Promise<void>;
   unfixProxy: (groupName: string) => Promise<void>;
   testProxyDelay: (nodeName: string) => Promise<number>;
-  testProxyDelayBatch: (nodeNames: string[]) => Promise<void>;
+  testGroupDelay: (group: ProxyItem) => Promise<void>;
   updateConfigMode: (mode: RunMode) => Promise<void>;
   updateConfigField: (patch: Partial<MihomoConfig>) => Promise<void>;
   closeConnection: (id: string) => Promise<void>;
@@ -464,6 +464,31 @@ export async function executeBatchProxyDelay(
   if (!isValid()) {
     throw new ActionCancelledError('Batch proxy delay cancelled due to controller reconnection or source switch');
   }
+}
+
+/** Sync even after a failed group test: the core may have cleared a fixed selection first. */
+export async function executeGroupDelay(
+  isValid: () => boolean,
+  test: () => Promise<unknown>,
+  sync: () => Promise<void>
+): Promise<void> {
+  let failed = false;
+  let nativeError: unknown;
+  try {
+    await test();
+  } catch (err) {
+    failed = true;
+    nativeError = err;
+  }
+  if (!isValid()) throw new ActionCancelledError();
+  try {
+    await sync();
+  } catch (err) {
+    if (!isValid() || isActionCancelledError(err)) throw new ActionCancelledError();
+    if (!failed) throw err;
+  }
+  if (!isValid()) throw new ActionCancelledError();
+  if (failed) throw nativeError;
 }
 
 export const PROXY_POLL_INTERVAL_MS = 30000;
@@ -1433,18 +1458,31 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const testProxyDelayBatch = async (nodeNames: string[]): Promise<void> => {
+  const testGroupDelay = async (group: ProxyItem): Promise<void> => {
     const actionGen = connectGenRef.current;
     const client = apiClientRef.current;
     const isDemo = demoModeRef.current;
 
     const isValid = () => isCurrentActionValid(actionGen, client, isDemo);
 
-    return executeBatchProxyDelay(
-      nodeNames,
-      isValid,
-      (name) => testProxyDelay(name)
-    );
+    if (isDemo) {
+      return executeBatchProxyDelay(
+        resolveActiveProxyLeafNames(group.all || [], proxies),
+        isValid,
+        (name) => testProxyDelay(name)
+      );
+    }
+
+    userMutationEpochRef.current++;
+    return executeGroupDelay(isValid, () => client.testGroupDelay(group.name, group.testUrl, group.expectedStatus), async () => {
+      // Invalidate snapshots dispatched while the core was testing the group.
+      userMutationEpochRef.current++;
+      const reqSeq = ++proxyDispatchSeqRef.current;
+      const reqMutationEpoch = userMutationEpochRef.current;
+      const p = await client.getProxies();
+      if (!isValid()) throw new ActionCancelledError();
+      commitProxySnapshot(reqSeq, reqMutationEpoch, actionGen, client, isDemo, p.proxies || {});
+    });
   };
 
   const updateConfigMode = async (mode: RunMode) => {
@@ -1679,7 +1717,7 @@ export const ControllerProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         switchProxy,
         unfixProxy,
         testProxyDelay,
-        testProxyDelayBatch,
+        testGroupDelay,
         updateConfigMode,
         updateConfigField,
         closeConnection,

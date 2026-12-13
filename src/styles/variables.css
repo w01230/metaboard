@@ -57,10 +57,9 @@
   --status-red: #C53030;
   --status-red-bg: #FEE2E2;
 
-  /* Latency foregrounds. Medium uses a brighter gold for the compact arc. */
+  /* Shared by latency badge text and compact flag arcs. */
   --latency-fast-fg: #15803D;
   --latency-medium-fg: #8A6900;
-  --latency-medium-arc: #AE8D00;
   --latency-slow-fg: #C2410C;
   --latency-timeout-fg: #B91C1C;
   --latency-untested-fg: #64748B;

@@ -862,6 +862,11 @@
 .compact-node-btn.readonly-node,
 .compact-node-btn:disabled {
   cursor: default;
+}
+
+/* Dim only the flag, not the latency color shared with the badge. */
+.compact-node-btn.readonly-node .compact-node-flag,
+.compact-node-btn:disabled .compact-node-flag {
   opacity: 0.88;
 }
 
@@ -906,7 +911,7 @@
 }
 
 .compact-flag-ring.ring-fast { --compact-latency-color: var(--latency-fast-fg); }
-.compact-flag-ring.ring-medium { --compact-latency-color: var(--latency-medium-arc); }
+.compact-flag-ring.ring-medium { --compact-latency-color: var(--latency-medium-fg); }
 .compact-flag-ring.ring-slow { --compact-latency-color: var(--latency-slow-fg); }
 .compact-flag-ring.ring-timeout { --compact-latency-color: var(--latency-timeout-fg); }
 .compact-flag-ring.ring-untested { --compact-latency-color: var(--latency-untested-fg); }

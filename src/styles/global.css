@@ -345,7 +345,7 @@ html, body {
 .latency-medium {
   background: var(--status-amber-bg);
   color: var(--latency-medium-fg);
-  border: 1px solid rgba(161, 98, 7, 0.2);
+  border: 1px solid rgba(138, 105, 0, 0.2);
 }
 
 .latency-slow {

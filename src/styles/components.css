@@ -882,7 +882,7 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
-/* A short arc follows the flag; selection changes its length, not its color. */
+/* The longer arc follows the actual route, not a fixed node that's failing over. */
 .compact-flag-ring::after {
   content: "";
   position: absolute;
@@ -891,22 +891,28 @@
   --arc-start: 155deg;
   --arc-sweep: 50deg;
   background: conic-gradient(from var(--arc-start), var(--compact-latency-color) 0deg var(--arc-sweep), transparent var(--arc-sweep));
-  -webkit-mask: radial-gradient(circle, transparent 6.6px, #000 6.8px, #000 8.8px, transparent 9px);
-  mask: radial-gradient(circle, transparent 6.6px, #000 6.8px, #000 8.8px, transparent 9px);
+  /* Keep the 2px stroke outside the flag so its artwork can't muddy the color. */
+  -webkit-mask: radial-gradient(circle, transparent 7.4px, #000 7.6px, #000 9.6px, transparent 9.8px);
+  mask: radial-gradient(circle, transparent 7.4px, #000 7.6px, #000 9.6px, transparent 9.8px);
 }
 
-.compact-node-btn.active-selected .compact-flag-ring::after {
+.compact-node-btn.active-route .compact-flag-ring::after {
   --arc-start: 135deg;
   --arc-sweep: 90deg;
 }
+
+.compact-node-btn.active-selected:not(.active-route) .compact-flag-ring {
+  border-color: var(--accent-blue);
+}
+
 .compact-flag-ring.ring-fast { --compact-latency-color: var(--latency-fast-fg); }
-.compact-flag-ring.ring-medium { --compact-latency-color: var(--latency-medium-fg); }
+.compact-flag-ring.ring-medium { --compact-latency-color: var(--latency-medium-arc); }
 .compact-flag-ring.ring-slow { --compact-latency-color: var(--latency-slow-fg); }
 .compact-flag-ring.ring-timeout { --compact-latency-color: var(--latency-timeout-fg); }
 .compact-flag-ring.ring-untested { --compact-latency-color: var(--latency-untested-fg); }
 
 @media (forced-colors: active) {
-  .compact-node-btn.active-selected .compact-flag-ring {
+  .compact-node-btn.active-route .compact-flag-ring {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }

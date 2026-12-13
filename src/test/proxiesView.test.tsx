@@ -71,23 +71,29 @@ describe('ProxiesView compact rendering', () => {
       expect(button).toContain(`aria-label="${name}, 延迟: ${text}${selected ? ', 当前已选择' : ''}"`);
       expect(button).toContain(`data-tooltip="${name} (${text})${selected ? ' [当前已选]' : ''}"`);
       expect(button.includes('active-selected')).toBe(selected);
+      expect(button.includes('active-route')).toBe(selected);
       expect(button).not.toMatch(/\sdisabled(?:=""|(?=[\s>]))/);
     }
   });
 
-  it('marks the fixed URLTest node while describing fallback and showing now latency', () => {
-    const html = renderGroup({ name: 'Auto', type: 'URLTest', fixed: 'HK-01', now: 'US-01', all: nodes });
-    const fixed = compactButton(html, 'HK-01');
+  it('emphasizes the current route rather than a timed-out fixed URLTest node', () => {
+    const html = renderGroup({ name: 'Auto', type: 'URLTest', fixed: 'SG-01', now: 'US-01', all: nodes });
+    const fixed = compactButton(html, 'SG-01');
     const fallback = compactButton(html, 'US-01');
     expect(fixed).toContain('aria-selected="true"');
     expect(fixed).toContain('aria-pressed="true"');
-    expect(fixed).toContain('aria-label="HK-01, 延迟: 45 ms, 已固定选择"');
-    expect(fixed).toContain('data-tooltip="HK-01 (45 ms) [已固定选定] (暂由 US-01 回退转发)"');
+    expect(fixed).toContain('aria-label="SG-01, 延迟: 超时, 已固定选择"');
+    expect(fixed).toContain('data-tooltip="SG-01 (超时) [已固定选定] (暂由 US-01 回退转发)"');
+    expect(fixed).toContain('ring-timeout');
+    expect(fixed).not.toContain('active-route');
     expect(fallback).toContain('aria-selected="false"');
     expect(fallback).toContain('aria-pressed="false"');
     expect(fallback).not.toContain('active-selected');
-    expect(html).toContain('已固定: HK-01 (当前回退: US-01)');
-    expect(html).toContain('当前选定「US-01」延迟: 180 ms');
+    expect(fallback).toContain('active-route');
+    expect(fallback).toContain('ring-medium');
+    expect(fallback).toContain('aria-label="US-01, 延迟: 180 ms, 当前转发"');
+    expect(html).toContain('已固定: SG-01 (当前回退: US-01)');
+    expect(html).toContain('class="node-latency-tag latency-medium" data-tooltip="当前转发「US-01」延迟: 180 ms"');
   });
 
   it.each(['URLTest', 'Fallback'])('warns that testing a fixed %s clears the fixed node', (type) => {

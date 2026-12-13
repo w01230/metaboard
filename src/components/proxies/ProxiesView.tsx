@@ -218,6 +218,7 @@ export const ProxiesView: React.FC = () => {
           filteredGroups.map((group) => {
             const isSelectableGroup = group.type === 'Selector' || group.type === 'URLTest';
             const isFixed = group.type === 'URLTest' && !!group.fixed;
+            const isFallingBack = isFixed && !!group.now && group.now !== group.fixed;
             const isTestingGroup = !!isGroupTesting[group.name];
             const groupTestLabel = isTestingGroup ? '正在测速该组...' : `测速「${group.name}」${!demoMode && (group.type === 'URLTest' || group.type === 'Fallback') && group.fixed ? '（将取消固定节点）' : ''}`;
             const isUnfixing = !!isUnfixingGroup[group.name];
@@ -228,6 +229,7 @@ export const ProxiesView: React.FC = () => {
             // currently active node, not a requested fixed node that may be unhealthy.
             const activeDelay = getActiveProxyDelay(group, proxies);
             const selectedLatency = getLatencyInfo(activeDelay);
+            const latencyHint = `${isFallingBack ? '当前转发' : '当前选定'}「${group.now || '未指定'}」延迟: ${selectedLatency.text}`;
 
             return (
               <div
@@ -308,9 +310,9 @@ export const ProxiesView: React.FC = () => {
                         </svg>
                         <span className="sr-only">当前选定：</span>
                         {isFixed ? (
-                          <span className="selection-node-name" data-tooltip={`已固定: ${group.fixed}${group.now && group.now !== group.fixed ? ` (当前回退: ${group.now})` : ''}`}>
+                          <span className="selection-node-name" data-tooltip={`已固定: ${group.fixed}${isFallingBack ? ` (当前回退: ${group.now})` : ''}`}>
                             <span className="fixed-pin-label">已固定:</span> {sanitizeDisplayName(group.fixed)}
-                            {group.now && group.now !== group.fixed && (
+                            {isFallingBack && (
                               <span className="fallback-hint"> (回退: {sanitizeDisplayName(group.now)})</span>
                             )}
                           </span>
@@ -333,26 +335,29 @@ export const ProxiesView: React.FC = () => {
                   <div className="proxy-collapsed-row">
                     <div className="proxy-nodes-compact-strip" role="list">
                       {sortedNodes.map((nodeName) => {
-                        const isSelected = isFixed ? group.fixed === nodeName : group.now === nodeName;
+                        const isCurrentRoute = group.now === nodeName;
+                        const isSelected = isFixed ? group.fixed === nodeName : isCurrentRoute;
                         const node = proxies[nodeName];
                         const latestDelay = getActiveProxyDelay(node, proxies);
                         const latency = getLatencyInfo(latestDelay);
 
                         const tooltipText = isFixed && group.fixed === nodeName
-                          ? `${nodeName} (${latency.text}) [已固定选定]${group.now && group.now !== nodeName ? ` (暂由 ${group.now} 回退转发)` : ''}`
+                          ? `${nodeName} (${latency.text}) [已固定选定]${isFallingBack ? ` (暂由 ${group.now} 回退转发)` : ''}`
                           : isSelected
                           ? `${nodeName} (${latency.text}) [当前已选]`
+                          : isCurrentRoute
+                          ? `${nodeName} (${latency.text}) [当前转发]`
                           : `${nodeName} (${latency.text})`;
 
                         const ariaLabelText = `${nodeName}, 延迟: ${latency.text}${
-                          isSelected ? (isFixed ? ', 已固定选择' : ', 当前已选择') : ''
+                          isSelected ? (isFixed ? ', 已固定选择' : ', 当前已选择') : isCurrentRoute ? ', 当前转发' : ''
                         }`;
 
                         return (
                           <button
                             key={nodeName}
                             type="button"
-                            className={`compact-node-btn ${isSelected ? 'active-selected' : ''} ${!isSelectableGroup ? 'readonly-node' : ''}`}
+                            className={`compact-node-btn ${isSelected ? 'active-selected' : ''} ${isCurrentRoute ? 'active-route' : ''} ${!isSelectableGroup ? 'readonly-node' : ''}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (isSelectableGroup) handleSwitch(group.name, nodeName);
@@ -373,8 +378,8 @@ export const ProxiesView: React.FC = () => {
                     <div className="collapsed-selected-latency-wrap">
                       <span
                         className={`node-latency-tag ${selectedLatency.className}`}
-                        data-tooltip={`当前选定「${group.now || '未指定'}」延迟: ${selectedLatency.text}`}
-                        aria-label={`当前选定「${group.now || '未指定'}」延迟: ${selectedLatency.text}`}
+                        data-tooltip={latencyHint}
+                        aria-label={latencyHint}
                       >
                         {selectedLatency.text}
                       </span>

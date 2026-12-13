@@ -57,10 +57,10 @@
   --status-red: #C53030;
   --status-red-bg: #FEE2E2;
 
-  /* Latency semantics: shared foreground for numeric badges and compact dots.
-     Darkened slightly from the original dot swatches so text remains legible. */
+  /* Latency foregrounds. Medium uses a brighter gold for the compact arc. */
   --latency-fast-fg: #15803D;
-  --latency-medium-fg: #A16207;
+  --latency-medium-fg: #8A6900;
+  --latency-medium-arc: #AE8D00;
   --latency-slow-fg: #C2410C;
   --latency-timeout-fg: #B91C1C;
   --latency-untested-fg: #64748B;

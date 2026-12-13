@@ -11,6 +11,7 @@ import {
   filterProxyGroups,
   matchRegionFlag,
   matchRegionCode,
+  getNodeFlag,
   emojiToRegionCode,
   sanitizeDisplayName,
   containsBoundedToken
@@ -25,6 +26,56 @@ describe('Proxy and Connection utilities', () => {
     'JP-01': { name: 'JP-01', type: 'Trojan', history: [{ time: '', delay: 78 }] },
     'US-01': { name: 'US-01', type: 'Vmess', history: [{ time: '', delay: 180 }] }
   };
+
+  describe('getNodeFlag', () => {
+    it('labels an ordinary node without a region without modifying its name', () => {
+      const node = { name: '中继 01', type: 'Shadowsocks' };
+      expect(getNodeFlag(node.name, node)).toEqual({
+        code: null, icon: 'unknown-region', label: '中继 01 · 地区未识别'
+      });
+      expect(node.name).toBe('中继 01');
+    });
+
+    it('preserves supported regions and leaves explicit unsupported flags neutral', () => {
+      for (const [name, code] of [['香港 01', 'hk'], ['🇯🇵 Tokyo', 'jp'], ['Paris 🇫🇷 01', null]] as const) {
+        expect(getNodeFlag(name, { name, type: 'Trojan' })).toEqual({
+          code, icon: null, label: name
+        });
+      }
+    });
+
+    it.each([
+      ['DIRECT', 'Direct', 'strategy-direct'],
+      ['国内直连', 'Direct', 'strategy-direct'],
+      ['优选', 'URLTest', 'strategy-auto'],
+      ['后备', 'Fallback', 'strategy-fallback'],
+      ['AUTOSELECT', 'Selector', 'strategy-select'],
+      ['节点选择', 'Selector', 'strategy-select'],
+      ['GLOBAL', 'Selector', 'strategy-global'],
+      ['GLOBAL 备用', 'Selector', 'strategy-select'],
+      ['REJECT', 'Reject', 'strategy-reject'],
+      ['GLOBAL', 'Reject', 'strategy-reject'],
+      ['🇫🇷 备用', 'Fallback', null],
+    ])('uses the actual type for %s (%s)', (name, type, icon) => {
+      expect(getNodeFlag(name, { name, type })).toEqual({ code: null, icon, label: name });
+    });
+
+    it('keeps the globe for other groups, special routes and missing records', () => {
+      const cases: ProxyItem[] = [
+        { name: '嵌套策略', type: 'LoadBalance', now: '中继 01' },
+        { name: '其他策略', type: 'Custom', all: [] },
+        { name: 'REJECT-DROP', type: 'RejectDrop' },
+        { name: 'PASS', type: 'Pass' },
+      ];
+      for (const node of cases) {
+        expect(getNodeFlag(node.name, node)).toEqual({
+          code: null, icon: null, label: node.name
+        });
+      }
+      expect(getNodeFlag('未加载').icon).toBeNull();
+      expect(getNodeFlag('').icon).toBeNull();
+    });
+  });
 
   describe('sortProxyGroups - Partition Ordering', () => {
     it('places referenced child groups before unreferenced groups (e.g. 节点选择 before GLOBAL)', () => {

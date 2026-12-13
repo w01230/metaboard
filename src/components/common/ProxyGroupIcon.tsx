@@ -1,27 +1,29 @@
 import React from 'react';
 import { CircularFlag } from './CircularFlag';
-import { matchRegionCode } from '../../utils/proxy';
+import type { ProxyItem } from '../../types/api';
+import { getNodeFlag } from '../../utils/proxy';
+import { getFlagSource } from './flagSource';
 
 /** Group-only rectangular flags; node flags keep their existing circular shape. */
 export const ProxyGroupIcon: React.FC<{
-  name: string;
+  group: ProxyItem;
   className?: string;
   fallbackSize?: number;
-}> = ({ name, className = 'group-flag-icon', fallbackSize = 16 }) => {
-  const code = matchRegionCode(name);
-  if (!code) {
-    return <CircularFlag name={name} size={fallbackSize} className={className} />;
+}> = ({ group, className = 'group-flag-icon', fallbackSize = 16 }) => {
+  const flag = getNodeFlag(group.name, group);
+  const src = getFlagSource(flag, 'rect');
+  if (!src) {
+    return <CircularFlag flag={flag} size={fallbackSize} className={className} />;
   }
 
-  const baseUrl = import.meta.env.BASE_URL.replace(/\/+$/, '');
   return (
     <img
-      src={`${baseUrl}/flags/rect/${code}.svg`}
+      src={src}
       alt=""
       aria-hidden="true"
       width={20}
       height={15}
-      className={`proxy-group-rect-flag ${className}`}
+      className={`proxy-group-rect-flag${flag.icon ? ` ${flag.icon}-flag` : ''} ${className}`}
       decoding="async"
     />
   );

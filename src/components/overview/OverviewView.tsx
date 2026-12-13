@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { isActionCancelledError, useController } from '../../context/ControllerContext';
 import { formatBytes, getLatencyInfo } from '../../utils/format';
-import { sortProxyGroups, sanitizeDisplayName, getActiveProxyDelay, getActiveProxyLeaf } from '../../utils/proxy';
+import { sortProxyGroups, sanitizeDisplayName, getActiveProxyDelay, getActiveProxyLeaf, getNodeFlag } from '../../utils/proxy';
 import { CircularFlag } from '../common/CircularFlag';
 import { ProxyGroupIcon } from '../common/ProxyGroupIcon';
 import { TrafficRateChart } from './TrafficRateChart';
@@ -413,6 +413,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 const isSelector = group.type === 'Selector';
                 const currentNode = group.now || '';
                 const nodeItem = proxies[currentNode];
+                const flag = getNodeFlag(currentNode, nodeItem);
                 const latestDelay = getActiveProxyDelay(group, proxies);
                 const latency = getLatencyInfo(latestDelay);
                 const testTarget = getActiveProxyLeaf(group, proxies)?.name;
@@ -426,7 +427,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     {/* Strategy group identity and per-group details navigation */}
                     <div className="deal-card-left">
                       <div className="deal-group-title" data-tooltip={group.name}>
-                        <ProxyGroupIcon name={group.name} className="group-flag-inline" fallbackSize={18} />
+                        <ProxyGroupIcon group={group} className="group-flag-inline" fallbackSize={18} />
                         <span className="deal-group-name">{sanitizeDisplayName(group.name)}</span>
                       </div>
 
@@ -437,12 +438,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
                     {/* Right Half: Flag Avatar + Selected Node Info + Circular Actions */}
                     <div className="deal-card-right">
-                      <div className="deal-flag-avatar" data-tooltip={`节点所属地区/类型: ${currentNode}`}>
-                        <CircularFlag name={currentNode} size={24} />
+                      <div
+                        className="deal-flag-avatar"
+                        data-tooltip={`节点所属地区/类型: ${flag.label}`}
+                        role={flag.icon === 'unknown-region' ? 'img' : undefined}
+                        aria-label={flag.icon === 'unknown-region' ? flag.label : undefined}
+                      >
+                        <CircularFlag flag={flag} size={24} />
                       </div>
 
                       <div className="deal-node-info">
-                        <div className="deal-node-name" data-tooltip={currentNode || '未选定'}>
+                        <div className="deal-node-name" data-tooltip={flag.label || '未选定'}>
                           {sanitizeDisplayName(currentNode) || '未选定'}
                         </div>
                         <div className="deal-node-proto">
@@ -582,6 +588,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {(selectedGroupForSwitch.all || []).map((nodeName) => {
                 const isSelected = selectedGroupForSwitch.now === nodeName;
                 const nodeItem = proxies[nodeName];
+                const flag = getNodeFlag(nodeName, nodeItem);
                 const delay = getActiveProxyDelay(nodeItem, proxies);
 
                 return (
@@ -590,9 +597,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     type="button"
                     className={`node-switch-item ${isSelected ? 'active' : ''}`}
                     onClick={() => handleSelectNode(selectedGroupForSwitch.name, nodeName)}
+                    data-tooltip={flag.icon === 'unknown-region' ? flag.label : undefined}
+                    aria-label={flag.icon === 'unknown-region' ? `${flag.label}${delay !== undefined && delay > 0 ? ` ${delay}ms` : ''}` : undefined}
                   >
                     <div className="node-switch-item-left">
-                      <CircularFlag name={nodeName} size={20} className="node-switch-flag" />
+                      <CircularFlag flag={flag} size={20} className="node-switch-flag" />
                       <span className="node-switch-name">{sanitizeDisplayName(nodeName)}</span>
                     </div>
 

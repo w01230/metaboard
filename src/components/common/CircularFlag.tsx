@@ -1,33 +1,29 @@
 import React from 'react';
 import { Globe } from 'lucide-react';
-import { matchRegionCode } from '../../utils/proxy';
+import type { NodeFlag } from '../../utils/proxy';
+import { getFlagSource } from './flagSource';
 
 export interface CircularFlagProps {
-  name?: string;
-  code?: string | null;
+  flag: NodeFlag;
   size?: number; // e.g. 20 (nodes) or 24 (headers / selected)
   className?: string;
   alt?: string;
 }
 
 /**
- * Reusable CircularFlag component rendering already-circular SVG flags
- * for recognized regions, or a neutral Globe icon fallback for unknown regions.
+ * Renders a recognized region flag, a strategy or unknown-region icon,
+ * or the neutral Globe fallback for generic identities.
  * Fixed-size with non-shrinking flex styles to prevent clipping at narrow widths.
  */
 export const CircularFlag: React.FC<CircularFlagProps> = ({
-  name,
-  code: propCode,
+  flag,
   size = 20,
   className = '',
   alt
 }) => {
-  const code = propCode || (name ? matchRegionCode(name) : null);
+  const flagSrc = getFlagSource(flag, 'circle');
 
-  if (code) {
-    const baseUrl = (((import.meta as any).env?.BASE_URL as string) || '/').replace(/\/+$/, '');
-    const flagSrc = `${baseUrl}/flags/circle/${code}.svg`;
-
+  if (flagSrc) {
     return (
       <img
         src={flagSrc}
@@ -35,7 +31,7 @@ export const CircularFlag: React.FC<CircularFlagProps> = ({
         aria-hidden="true"
         width={size}
         height={size}
-        className={`circular-flag-img ${className}`}
+        className={`circular-flag-img${flag.icon ? ` ${flag.icon}-flag` : ''} ${className}`}
         style={{
           width: `${size}px`,
           height: `${size}px`,

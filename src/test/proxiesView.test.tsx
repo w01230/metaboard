@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProxyItem } from '../types/api';
 import { ProxiesView } from '../components/proxies/ProxiesView';
+import { ProxyGroupIcon } from '../components/common/ProxyGroupIcon';
 
 const state = vi.hoisted(() => ({
   proxies: {} as Record<string, ProxyItem>,
@@ -27,7 +28,7 @@ function renderGroup(group: ProxyItem) {
     [group.name]: group,
     ...Object.fromEntries([
       ['HK-01', 45], ['US-01', 180], ['JP-01', 350],
-      ['SG-01', 0], ['GB-01', undefined],
+      ['SG-01', 0], ['GB-01', undefined], ['中继 01', 210],
     ].map(([name, delay]) => [name, {
       name, type: 'Shadowsocks',
       history: delay === undefined ? [] : [{ time: '2024-01-01T00:00:00Z', delay }],
@@ -74,6 +75,72 @@ describe('ProxiesView compact rendering', () => {
       expect(button.includes('active-route')).toBe(selected);
       expect(button).not.toMatch(/\sdisabled(?:=""|(?=[\s>]))/);
     }
+  });
+
+  it('keeps the selected unknown-region flag inside its measured latency ring', () => {
+    const html = renderGroup({ name: 'Group', type: 'Selector', now: '中继 01', all: ['中继 01', 'HK-01', 'Missing'] });
+    const button = compactButton(html, '中继 01 · 地区未识别');
+    expect(button).toContain('unknown-region-flag');
+    expect(button).toContain('width="14"');
+    expect(button).toContain('active-route');
+    expect(button).toContain('ring-medium');
+    expect(button).toContain('data-tooltip="中继 01 · 地区未识别 (210 ms) [当前已选]"');
+    expect(compactButton(html, 'HK-01')).toContain('/flags/circle/hk.svg');
+    expect(compactButton(html, 'Missing')).toContain('circular-flag-globe');
+    expect(html.match(/unknown-region-flag/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ['直连', 'Direct', 'direct'],
+    ['REJECT', 'Reject', 'reject'],
+    ['优选', 'URLTest', 'auto'],
+    ['备用', 'Fallback', 'fallback'],
+    ['选择', 'Selector', 'select'],
+    ['GLOBAL', 'Selector', 'global'],
+  ])('renders %s with the regional group flag dimensions, even in the overview', (name, type, icon) => {
+    const html = renderToStaticMarkup(
+      <ProxyGroupIcon group={{ name, type }} className="group-flag-inline" fallbackSize={18} />
+    );
+    expect(html).toContain('proxy-group-rect-flag');
+    expect(html).toContain(`strategy-${icon}-flag`);
+    expect(html).toContain('width="20" height="15"');
+    expect(html).not.toContain('circular-flag-img');
+  });
+
+  it('shows strategy icons for the displayed entries, not the regions of their active leaves', () => {
+    state.proxies = {
+      GLOBAL: { name: 'GLOBAL', type: 'Selector', now: 'Group', all: ['Group'] },
+      Group: { name: 'Group', type: 'Selector', now: '优选', all: ['本地', '优选', '备用', '香港优选', 'REJECT'] },
+      本地: { name: '本地', type: 'Direct' },
+      优选: { name: '优选', type: 'URLTest', all: ['JP-01'], now: 'JP-01' },
+      备用: { name: '备用', type: 'Fallback', all: ['JP-01'], now: 'JP-01' },
+      香港优选: { name: '香港优选', type: 'URLTest', all: ['JP-01'], now: 'JP-01' },
+      'JP-01': { name: 'JP-01', type: 'Trojan', history: [{ time: '', delay: 210 }] },
+      REJECT: { name: 'REJECT', type: 'Reject' },
+    };
+    const html = renderToStaticMarkup(<ProxiesView />);
+    expect(compactButton(html, 'Group')).toContain('circular-flag-img strategy-select-flag');
+    expect(compactButton(html, 'Group')).toContain('width="14" height="14"');
+    expect(html).toContain('proxy-group-rect-flag strategy-global-flag group-flag-icon');
+    expect(compactButton(html, '本地')).toContain('strategy-direct-flag');
+    expect(compactButton(html, '优选')).toContain('strategy-auto-flag');
+    expect(compactButton(html, '优选')).toContain('ring-medium');
+    expect(compactButton(html, '备用')).toContain('strategy-fallback-flag');
+    expect(compactButton(html, '香港优选')).toContain('/flags/circle/hk.svg');
+    expect(compactButton(html, 'REJECT')).toContain('circular-flag-img strategy-reject-flag');
+    expect(compactButton(html, 'REJECT')).toContain('ring-untested');
+    expect(html).toContain('strategy-auto-flag group-flag-icon');
+    expect(html).toContain('strategy-fallback-flag group-flag-icon');
+    expect(html).toContain('/flags/rect/hk.svg');
+    expect(html).not.toContain('地区未识别');
+  });
+
+  it('displays the same flag on expanded cards without renaming the test target', () => {
+    state.compact = false;
+    const html = renderGroup({ name: 'Group', type: 'Selector', now: '中继 01', all: ['中继 01'] });
+    expect(html).toMatch(/<img\b(?=[^>]*unknown-region-flag)(?=[^>]*width="16")/);
+    expect(html).toContain('data-tooltip="中继 01 · 地区未识别"');
+    expect(html).toContain('aria-label="测速 中继 01"');
   });
 
   it('emphasizes the current route rather than a timed-out fixed URLTest node', () => {

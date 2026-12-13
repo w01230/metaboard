@@ -74,6 +74,8 @@ export function emojiToRegionCode(emoji?: string): string | null {
   return null;
 }
 
+const REGION_EMOJI = /\p{Regional_Indicator}{2}/u;
+
 /**
  * Infers a 2-letter lowercase region code ('hk', 'sg', 'us', etc.) from a proxy group or node name.
  * Checks explicit flag emojis, localized Chinese keywords, and bounded token identifiers.
@@ -83,7 +85,7 @@ export function matchRegionCode(name?: string): string | null {
   if (!name) return null;
 
   // 1. Explicit regional flag emoji in name
-  const emojiMatch = name.match(/\p{Regional_Indicator}{2}/u);
+  const emojiMatch = name.match(REGION_EMOJI);
   if (emojiMatch) {
     const code = emojiToRegionCode(emojiMatch[0]);
     if (code && SUPPORTED_REGION_CODES.has(code)) {
@@ -209,6 +211,41 @@ export function matchRegionCode(name?: string): string | null {
   return null;
 }
 
+const GROUP_TYPES = new Set(['Selector', 'URLTest', 'Fallback', 'LoadBalance', 'Relay', 'Smart']);
+const SPECIAL_ROUTE_TYPES = new Set(['rejectdrop', 'reject-drop', 'pass', 'compatible', 'dns']);
+
+function isProxyGroup(proxy: ProxyItem): boolean {
+  return proxy.all !== undefined || !!proxy.now || GROUP_TYPES.has(proxy.type);
+}
+
+export interface NodeFlag {
+  code: string | null;
+  icon: 'strategy-direct' | 'strategy-reject' | 'strategy-auto' | 'strategy-fallback'
+    | 'strategy-select' | 'strategy-global' | 'unknown-region' | null;
+  label: string;
+}
+
+function getNodeIcon(node: ProxyItem): NodeFlag['icon'] {
+  if (node.name === 'GLOBAL' && isProxyGroup(node)) return 'strategy-global';
+  const type = node.type.toLowerCase();
+  switch (type) {
+    case 'direct': return 'strategy-direct';
+    case 'reject': return 'strategy-reject';
+    case 'urltest': return 'strategy-auto';
+    case 'fallback': return 'strategy-fallback';
+    case 'selector': return 'strategy-select';
+    default: return isProxyGroup(node) || SPECIAL_ROUTE_TYPES.has(type) ? null : 'unknown-region';
+  }
+}
+
+/** A flag represents the displayed entry, not the active leaf used for latency. */
+export function getNodeFlag(name: string, node?: ProxyItem): NodeFlag {
+  const code = matchRegionCode(name);
+  // An explicit flag outside the bundled set still identifies a region.
+  const icon = !code && name.trim() && !REGION_EMOJI.test(name) && node?.type ? getNodeIcon(node) : null;
+  return { code, icon, label: icon === 'unknown-region' ? `${name} · 地区未识别` : name };
+}
+
 /**
  * Heuristically infers a country/region flag emoji from a proxy group or node name.
  * Strictly checks bounded tokens to avoid partial false positives.
@@ -219,7 +256,7 @@ export function matchRegionFlag(name?: string): string {
   if (!name) return '🌐';
 
   // 1. If an explicit regional flag emoji is already present, return it
-  const emojiMatch = name.match(/\p{Regional_Indicator}{2}/u);
+  const emojiMatch = name.match(REGION_EMOJI);
   if (emojiMatch) {
     return emojiMatch[0];
   }
@@ -429,9 +466,7 @@ export function getActiveProxyLeaf(
     visited.add(current.name);
 
     if (!current.now) {
-      const isGroup = current.all !== undefined ||
-        ['Selector', 'URLTest', 'Fallback', 'LoadBalance', 'Relay', 'Smart'].includes(current.type);
-      return isGroup ? undefined : current;
+      return isProxyGroup(current) ? undefined : current;
     }
     current = proxies[current.now];
   }

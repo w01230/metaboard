@@ -4,7 +4,7 @@ import { getLatencyInfo } from '../../utils/format';
 import { Search, Zap, LoaderCircle, X, Shield, ArrowUpDown, ChevronsUpDown, ChevronsDownUp, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { useToast } from '../common/Toast';
 import { ProxyItem } from '../../types/api';
-import { sortProxyGroups, sortProxyNodesByDelay, filterProxyGroups, sanitizeDisplayName, getActiveProxyDelay, getActiveProxyLeaf } from '../../utils/proxy';
+import { sortProxyGroups, sortProxyNodesByDelay, filterProxyGroups, sanitizeDisplayName, getActiveProxyDelay, getActiveProxyLeaf, getNodeFlag } from '../../utils/proxy';
 import { CircularFlag } from '../common/CircularFlag';
 import { ProxyGroupIcon } from '../common/ProxyGroupIcon';
 import {
@@ -240,7 +240,7 @@ export const ProxiesView: React.FC = () => {
                 <div className="proxy-card-header">
                   <div className="card-header-row-primary">
                     <div className="card-title-meta">
-                      <ProxyGroupIcon name={group.name} />
+                      <ProxyGroupIcon group={group} />
                       <h3 className="proxy-card-title" data-tooltip={group.name} aria-label={group.name}>
                         {sanitizeDisplayName(group.name)}
                       </h3>
@@ -338,18 +338,19 @@ export const ProxiesView: React.FC = () => {
                         const isCurrentRoute = group.now === nodeName;
                         const isSelected = isFixed ? group.fixed === nodeName : isCurrentRoute;
                         const node = proxies[nodeName];
+                        const flag = getNodeFlag(nodeName, node);
                         const latestDelay = getActiveProxyDelay(node, proxies);
                         const latency = getLatencyInfo(latestDelay);
 
                         const tooltipText = isFixed && group.fixed === nodeName
-                          ? `${nodeName} (${latency.text}) [已固定选定]${isFallingBack ? ` (暂由 ${group.now} 回退转发)` : ''}`
+                          ? `${flag.label} (${latency.text}) [已固定选定]${isFallingBack ? ` (暂由 ${group.now} 回退转发)` : ''}`
                           : isSelected
-                          ? `${nodeName} (${latency.text}) [当前已选]`
+                          ? `${flag.label} (${latency.text}) [当前已选]`
                           : isCurrentRoute
-                          ? `${nodeName} (${latency.text}) [当前转发]`
-                          : `${nodeName} (${latency.text})`;
+                          ? `${flag.label} (${latency.text}) [当前转发]`
+                          : `${flag.label} (${latency.text})`;
 
-                        const ariaLabelText = `${nodeName}, 延迟: ${latency.text}${
+                        const ariaLabelText = `${flag.label}, 延迟: ${latency.text}${
                           isSelected ? (isFixed ? ', 已固定选择' : ', 当前已选择') : isCurrentRoute ? ', 当前转发' : ''
                         }`;
 
@@ -369,7 +370,7 @@ export const ProxiesView: React.FC = () => {
                             aria-pressed={isSelectableGroup ? isSelected : undefined}
                           >
                             <span className={`compact-flag-ring ring-${latency.level}`}>
-                              <CircularFlag name={nodeName} size={14} className="compact-node-flag" />
+                              <CircularFlag flag={flag} size={14} className="compact-node-flag" />
                             </span>
                           </button>
                         );
@@ -390,6 +391,8 @@ export const ProxiesView: React.FC = () => {
                     {sortedNodes.map((nodeName) => {
                       const isSelected = isFixed ? group.fixed === nodeName : group.now === nodeName;
                       const node = proxies[nodeName];
+                      const flag = getNodeFlag(nodeName, node);
+                      const unknownRegion = flag.icon === 'unknown-region';
                       const latestDelay = getActiveProxyDelay(node, proxies);
                       const latency = getLatencyInfo(latestDelay);
                       const testTarget = getActiveProxyLeaf(node, proxies)?.name;
@@ -397,9 +400,9 @@ export const ProxiesView: React.FC = () => {
 
                       const cardTooltip = isSelectableGroup
                         ? group.type === 'URLTest'
-                          ? `点击固定选择 ${nodeName}`
-                          : `点击切换至 ${nodeName}`
-                        : `${group.type} 策略自动选择，不可手动强制切换`;
+                          ? `点击固定选择 ${flag.label}`
+                          : `点击切换至 ${flag.label}`
+                        : `${unknownRegion ? `${flag.label} · ` : ''}${group.type} 策略自动选择，不可手动强制切换`;
 
                       return (
                         <div
@@ -412,12 +415,13 @@ export const ProxiesView: React.FC = () => {
                             onClick={() => handleSwitch(group.name, nodeName)}
                             disabled={!isSelectableGroup}
                             aria-pressed={isSelected}
+                            aria-label={unknownRegion ? `${flag.label}, ${node?.type || 'Node'}, 延迟: ${latency.text}` : undefined}
                             data-tooltip={cardTooltip}
                           >
                             <div className="node-item-top">
                               <div className="node-title-wrap">
-                                <CircularFlag name={nodeName} size={16} className="node-flag-icon" />
-                                <span className="node-title" data-tooltip={nodeName} aria-label={nodeName}>
+                                <CircularFlag flag={flag} size={16} className="node-flag-icon" />
+                                <span className="node-title" data-tooltip={flag.label} aria-label={flag.label}>
                                   {sanitizeDisplayName(nodeName)}
                                 </span>
                               </div>
